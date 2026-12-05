@@ -31,6 +31,8 @@ Tout est gratuit : Supabase (base de données, offre Free), Brevo (300 mails/jou
 4. Dans **Authentication > Emails > Templates > Magic Link**, collez `supabase/email-code-template.html` : les parents recevront un code à 6 chiffres.
 
 ### 3. La fonction d'envoi des rappels
+> ⚠️ Brevo bloque par défaut les appels venant d'adresses IP inconnues (erreur « Brevo 401 … unrecognised IP address » dans les logs de la fonction). Les serveurs de Supabase changent d'adresse : dans Brevo, ouvrez **Paramètres > Sécurité > IP autorisées** (app.brevo.com/security/authorised_ips) et **désactivez le blocage des IP inconnues**.
+
 1. **Edge Functions > Deploy a new function > Via Editor**, nommez-la `mailer`, collez `supabase/functions/mailer/index.ts`, puis **Deploy**.
 2. **Edge Functions > Secrets** : ajoutez `BREVO_API_KEY`, `MAIL_FROM` (adresse validée dans Brevo), `MAIL_FROM_NAME` (ex. « École des Tilleuls ») et `APP_URL` (l'adresse Netlify, étape 4).
 3. **Database > Extensions** : activez `pg_cron` et `pg_net`. Puis dans le SQL Editor, collez `supabase/cron.sql` après y avoir mis l'URL et la clé anon.

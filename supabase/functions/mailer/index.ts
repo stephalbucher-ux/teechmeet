@@ -54,6 +54,8 @@ function layout(title: string, body: string, replyHint = false) {
 
 type Reply = { email: string; name?: string } | undefined
 
+let failures = 0;
+
 async function send(to: string[], subject: string, html: string, attachment?: { name: string; content: string }, replyTo?: Reply) {
   if (!to.length) return;
   const res = await fetch("https://api.brevo.com/v3/smtp/email", {
@@ -67,7 +69,7 @@ async function send(to: string[], subject: string, html: string, attachment?: { 
       ...(replyTo?.email ? { replyTo } : {}),
     }),
   });
-  if (!res.ok) console.error("Brevo", res.status, await res.text());
+  if (!res.ok) { failures++; console.error("Brevo", res.status, await res.text()); }
 }
 
 async function context(slot: Slot) {
@@ -86,14 +88,27 @@ function details(slot: Slot, teacherName: string, child: string) {
     👩‍🏫 ${esc(teacherName)}<br>🧒 ${esc(child)}${slot.location ? `<br>📍 ${esc(slot.location)}` : ""}</p>`;
 }
 
-async function handleInvites(events: { teacher_id: string; student_id: string | null }[]) {
+async function handleInvites(events: { id: number; teacher_id: string; student_id: string | null }[]) {
   // Un seul mail par adresse et par enseignant, même pour une fratrie.
   const byTeacher = new Map<string, string[]>();
   for (const ev of events) if (ev.student_id) byTeacher.set(ev.teacher_id, [...(byTeacher.get(ev.teacher_id) ?? []), ev.student_id]);
   for (const [teacherId, ids] of byTeacher) {
+    const before = failures;
+    await inviteTeacher(teacherId, ids);
+    if (failures > before) await retryLater(events.filter((e) => e.teacher_id === teacherId).map((e) => e.id));
+  }
+}
+
+// En cas d'échec d'envoi (Brevo indisponible, mauvaise clé…), on remet le mail en file : il repartira au prochain passage.
+async function retryLater(ids: number[]) {
+  if (ids.length) await db.from("outbox").update({ sent_at: null }).in("id", ids);
+}
+
+async function inviteTeacher(teacherId: string, ids: string[]) {
+  {
     const { data: teacher } = await db.from("teachers").select("display_name,email,school").eq("id", teacherId).maybeSingle();
     const { data: kids } = await db.from("students").select("first_name,parent_emails").in("id", ids);
-    if (!teacher || !kids) continue;
+    if (!teacher || !kids) return;
     const byEmail = new Map<string, string[]>();
     for (const k of kids) for (const e of k.parent_emails as string[]) byEmail.set(e, [...(byEmail.get(e) ?? []), k.first_name]);
     const link = APP_URL ? `${APP_URL.replace(/\/$/, "")}/#/parent/connexion` : "";
@@ -122,9 +137,21 @@ async function handleOutbox() {
   total += data.length;
   await handleInvites(data.filter((ev: { kind: string }) => ev.kind === "invite"));
   for (const ev of data.filter((ev: { kind: string }) => ev.kind !== "invite")) {
+    const before = failures;
+    await handleEvent(ev);
+    if (failures > before) await retryLater([ev.id]);
+  }
+  if (failures) break; // on ne réessaie pas en boucle : prochain passage dans 10 minutes
+  }
+  return total;
+}
+
+// deno-lint-ignore no-explicit-any
+async function handleEvent(ev: any) {
+  {
     const slot: Slot = { id: ev.slot_id, teacher_id: ev.teacher_id, student_id: ev.student_id, starts_at: ev.starts_at, ends_at: ev.ends_at, location: ev.location };
     const { teacher, student } = await context(slot);
-    if (!teacher || !student) continue;
+    if (!teacher || !student) return;
     const child = `${student.first_name} ${student.last_name}`;
     const title = `RDV ${teacher.display_name} – ${child}`;
     const info = details(slot, teacher.display_name, child);
@@ -151,8 +178,6 @@ async function handleOutbox() {
       }
     }
   }
-  }
-  return total;
 }
 
 async function handleReminders() {
@@ -161,21 +186,24 @@ async function handleReminders() {
   for (const slot of (data ?? []) as Slot[]) {
     const { teacher, student } = await context(slot);
     if (!teacher || !student) continue;
+    const before = failures;
     const child = `${student.first_name} ${student.last_name}`;
     const info = details(slot, teacher.display_name, child);
     await send(student.parent_emails, `⏰ Rappel : rendez-vous ${fmtDay(slot.starts_at)} à ${fmtTime(slot.starts_at)}`,
       layout("Petit rappel 🔔", `<p>Bonjour,</p><p>Nous vous rappelons votre rendez-vous :</p>${info}<p>Un empêchement ? Pensez à annuler sur Teachmeet pour libérer le créneau.</p>`, true), undefined, { email: teacher.email, name: teacher.display_name });
     await send([teacher.email], `⏰ Rappel : RDV avec les parents de ${child}`, layout("Rappel de rendez-vous", info));
+    if (failures > before) await db.from("slots").update({ reminder_sent: false }).eq("id", slot.id);
   }
   return data?.length ?? 0;
 }
 
 Deno.serve(async () => {
+  failures = 0;
   if (!BREVO || !FROM) return new Response("BREVO_API_KEY / MAIL_FROM manquants", { status: 500 });
   try {
     const sent = await handleOutbox();
     const reminders = await handleReminders();
-    return Response.json({ ok: true, sent, reminders });
+    return Response.json({ ok: failures === 0, sent, reminders, failures }, { status: failures ? 502 : 200 });
   } catch (e) {
     console.error(e);
     return Response.json({ ok: false, error: String(e) }, { status: 500 });
