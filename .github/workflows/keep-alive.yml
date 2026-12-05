@@ -1,0 +1,18 @@
+# Évite la mise en pause automatique du projet Supabase gratuit (après 7 jours sans activité).
+# Dans GitHub > Settings > Secrets and variables > Actions, ajoutez :
+#   SUPABASE_URL       (ex. https://xxxx.supabase.co)
+#   SUPABASE_ANON_KEY  (clé "anon" publique)
+name: Garder Supabase éveillé
+on:
+  schedule:
+    - cron: "17 6 */3 * *"   # tous les 3 jours
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping
+        run: |
+          curl -fsS "${{ secrets.SUPABASE_URL }}/rest/v1/teachers?select=id&limit=1" \
+            -H "apikey: ${{ secrets.SUPABASE_ANON_KEY }}" \
+            -H "Authorization: Bearer ${{ secrets.SUPABASE_ANON_KEY }}" > /dev/null

@@ -1,0 +1,197 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { api } from '../lib/api'
+import type { Slot, Student, Teacher } from '../lib/types'
+import { addDays, cap, fmtDay, fmtTime, startOfWeek } from '../lib/dates'
+import { downloadIcs } from '../lib/ics'
+import WeekCalendar from '../components/WeekCalendar'
+import SlotGenerator, { type NewSlot } from '../components/SlotGenerator'
+import ImportWizard from '../components/ImportWizard'
+
+type Tab = 'calendar' | 'students'
+
+export default function TeacherDashboard() {
+  const [teacher, setTeacher] = useState<Teacher | null>(null)
+  const [students, setStudents] = useState<Student[]>([])
+  const [slots, setSlots] = useState<Slot[]>([])
+  const [tab, setTab] = useState<Tab>('calendar')
+  const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()))
+  const [generatorDate, setGeneratorDate] = useState<Date | null>(null)
+  const [selected, setSelected] = useState<Slot | null>(null)
+  const [importing, setImporting] = useState(false)
+  const [toast, setToast] = useState('')
+  const [error, setError] = useState('')
+  const [ask, setAsk] = useState<{ msg: string; ok: string; run: () => void } | null>(null)
+
+  const reload = useCallback(async () => {
+    try {
+      const from = addDays(new Date(), -120).toISOString()
+      const to = addDays(new Date(), 400).toISOString()
+      const [t, st, sl] = await Promise.all([api.getTeacher(), api.listStudents(), api.listSlots(from, to)])
+      setTeacher(t); setStudents(st); setSlots(sl)
+    } catch (e) { setError((e as Error).message) }
+  }, [])
+  useEffect(() => { reload() }, [reload])
+
+  const flash = (m: string) => { setToast(m); setTimeout(() => setToast(''), 3500) }
+  const byId = useMemo(() => new Map(students.map((s) => [s.id, s])), [students])
+  const now = new Date().toISOString()
+  const upcoming = slots.filter((s) => s.ends_at > now)
+  const booked = upcoming.filter((s) => s.student_id)
+  const bookedIds = new Set(booked.map((s) => s.student_id))
+  const withoutRdv = students.filter((s) => !bookedIds.has(s.id))
+  const weekSlots = slots.filter((s) => { const d = new Date(s.starts_at); return d >= weekStart && d < addDays(weekStart, 7) })
+
+  function exportIcs() {
+    downloadIcs(booked.map((s) => {
+      const k = byId.get(s.student_id!)
+      return { id: s.id, start: s.starts_at, end: s.ends_at, location: s.location,
+        title: `RDV parents ${k ? `${k.first_name} ${k.last_name}` : ''}`.trim(),
+        description: k ? `Classe : ${k.class_name ?? ''}\nMail : ${k.parent_emails.join(', ')}${k.parent_phone ? `\nTél : ${k.parent_phone}` : ''}` : '' }
+    }), 'mes-rendez-vous-parents.ics')
+  }
+
+  function mailWithout() {
+    const bcc = [...new Set(withoutRdv.flatMap((s) => s.parent_emails))].join(',')
+    const subject = encodeURIComponent('Rendez-vous parents-enseignant')
+    const body = encodeURIComponent(`Bonjour,\n\nJe vous propose de réserver un créneau de rendez-vous sur Teachmeet : ${location.origin}${location.pathname}#/parent/connexion\nConnectez-vous simplement avec cette adresse mail.\n\nBien cordialement,\n${teacher?.display_name ?? ''}`)
+    location.href = `mailto:?bcc=${bcc}&subject=${subject}&body=${body}`
+  }
+
+  async function act(fn: () => Promise<void>, msg: string) {
+    try { await fn(); setSelected(null); flash(msg); await reload() } catch (e) { setError((e as Error).message) }
+  }
+
+  const kid = selected?.student_id ? byId.get(selected.student_id) : null
+
+  return (
+    <div className="dash">
+      <div className="dash-head">
+        <div>
+          <h1>Bonjour {teacher?.display_name ?? ''} 👋</h1>
+          {teacher?.school && <p className="muted">{teacher.school}</p>}
+        </div>
+        <div className="stats">
+          <div className="stat yellow"><b>{upcoming.length}</b><span>créneaux ouverts</span></div>
+          <div className="stat green"><b>{booked.length}</b><span>rendez-vous pris</span></div>
+          <div className="stat coral"><b>{withoutRdv.length}</b><span>familles sans RDV</span></div>
+        </div>
+      </div>
+
+      <div className="tabs big">
+        <button className={tab === 'calendar' ? 'active' : ''} onClick={() => setTab('calendar')}>📅 Mon calendrier</button>
+        <button className={tab === 'students' ? 'active' : ''} onClick={() => setTab('students')}>🧒 Mes élèves ({students.length})</button>
+      </div>
+      {error && <p className="error" onClick={() => setError('')}>{error}</p>}
+
+      {tab === 'calendar' && (
+        <div className="card">
+          {students.length === 0 && (
+            <div className="hint">👉 Commencez par <button className="link" onClick={() => { setTab('students'); setImporting(true) }}>importer votre liste d'élèves</button> : les parents ne pourront se connecter qu'ensuite.</div>
+          )}
+          <div className="cal-toolbar">
+            <div className="row gap">
+              <button className="btn small ghost" onClick={() => setWeekStart(addDays(weekStart, -7))}>◀</button>
+              <button className="btn small ghost" onClick={() => setWeekStart(startOfWeek(new Date()))}>Aujourd'hui</button>
+              <button className="btn small ghost" onClick={() => setWeekStart(addDays(weekStart, 7))}>▶</button>
+              <b className="week-label">Semaine du {fmtDay(weekStart)}</b>
+            </div>
+            <div className="row gap wrap">
+              <button className="btn small ghost" disabled={!booked.length} onClick={exportIcs} title="Fichier à ouvrir sur votre téléphone ou ordinateur">📲 Mes RDV dans mon agenda</button>
+              <button className="btn green" onClick={() => setGeneratorDate(addDays(weekStart, new Date() > weekStart ? Math.min(5, (new Date().getDay() + 6) % 7) : 0))}>+ Ouvrir des créneaux</button>
+            </div>
+          </div>
+          <div className="legend"><span className="lg free" /> Libre <span className="lg booked" /> Réservé <span className="muted">· Cliquez sur « + » à côté d'un jour pour y ouvrir des créneaux</span></div>
+          <div className="cal-scroll">
+            <WeekCalendar weekStart={weekStart} slots={weekSlots} students={byId} onSlotClick={setSelected} onAddDay={setGeneratorDate} />
+          </div>
+
+          <h3>📋 Prochains rendez-vous</h3>
+          {booked.length === 0 ? <p className="muted">Aucun rendez-vous pour l'instant.</p> : (
+            <ul className="rdv-list">
+              {booked.map((s) => { const k = byId.get(s.student_id!); return (
+                <li key={s.id} onClick={() => setSelected(s)}>
+                  <span className="rdv-date">{cap(fmtDay(s.starts_at))} · {fmtTime(s.starts_at)}</span>
+                  <span>{k ? `${k.first_name} ${k.last_name}` : 'Élève supprimé'}</span>
+                  {k?.class_name && <span className="pill">{k.class_name}</span>}
+                </li>) })}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {tab === 'students' && (importing ? (
+        <ImportWizard hasStudents={students.length > 0} onCancel={() => setImporting(false)}
+          onImport={async (rows, replace) => { await api.importStudents(rows, replace); setImporting(false); flash(`🎉 ${rows.length} élèves importés`); await reload() }} />
+      ) : (
+        <div className="card">
+          <div className="row between wrap gap">
+            <h2>🧒 Mes élèves</h2>
+            <div className="row gap wrap">
+              {withoutRdv.length > 0 && upcoming.some((s) => !s.student_id) && (
+                <button className="btn small ghost" onClick={mailWithout} title="Ouvre votre messagerie avec les familles en copie cachée">✉️ Relancer les {withoutRdv.length} familles sans RDV</button>
+              )}
+              <button className="btn blue" onClick={() => setImporting(true)}>📥 Importer un fichier Excel</button>
+            </div>
+          </div>
+          {students.length === 0 ? <p className="muted">Aucun élève. Importez votre liste pour commencer.</p> : (
+            <div className="table-wrap">
+              <table>
+                <thead><tr><th>Élève</th><th>Classe</th><th>Mail(s) des parents</th><th>Téléphone</th><th>Rendez-vous</th><th></th></tr></thead>
+                <tbody>
+                  {students.map((s) => { const r = booked.find((b) => b.student_id === s.id); return (
+                    <tr key={s.id}>
+                      <td><b>{s.last_name}</b> {s.first_name}</td><td>{s.class_name}</td>
+                      <td>{s.parent_emails.join(', ')}</td><td>{s.parent_phone}</td>
+                      <td>{r ? <span className="pill green">{cap(fmtDay(r.starts_at))} {fmtTime(r.starts_at)}</span> : <span className="pill">pas encore</span>}</td>
+                      <td><button className="icon-btn" title="Retirer cet élève" onClick={() => setAsk({ msg: `Retirer ${s.first_name} ${s.last_name} de la liste ?${r ? ' Son rendez-vous sera annulé.' : ''}`, ok: 'Retirer', run: () => act(() => api.deleteStudent(s.id), 'Élève retiré') })}>🗑️</button></td>
+                    </tr>) })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      ))}
+
+      {generatorDate && (
+        <SlotGenerator initialDate={generatorDate} onClose={() => setGeneratorDate(null)}
+          onCreate={async (list: NewSlot[]) => { await api.createSlots(list); flash(`✨ ${list.length} créneaux ouverts`); setWeekStart(startOfWeek(new Date(list[0]?.starts_at ?? weekStart))); await reload() }} />
+      )}
+
+      {selected && (
+        <div className="modal-bg" onClick={() => setSelected(null)}>
+          <div className="modal small" onClick={(e) => e.stopPropagation()}>
+            <h2>{selected.student_id ? '📌 Rendez-vous' : '🟢 Créneau libre'}</h2>
+            <p><b>{cap(fmtDay(selected.starts_at))}</b><br />de {fmtTime(selected.starts_at)} à {fmtTime(selected.ends_at)}{selected.location && <><br />📍 {selected.location}</>}</p>
+            {selected.student_id && (kid ? (
+              <div className="kid-card">
+                <b>{kid.first_name} {kid.last_name}</b> {kid.class_name && <span className="pill">{kid.class_name}</span>}
+                <div>✉️ {kid.parent_emails.map((m) => <a key={m} href={`mailto:${m}`}>{m} </a>)}</div>
+                {kid.parent_phone && <div>📞 <a href={`tel:${kid.parent_phone.replace(/\s/g, '')}`}>{kid.parent_phone}</a></div>}
+              </div>
+            ) : <p className="muted">Élève retiré de la liste.</p>)}
+            <div className="row end gap wrap">
+              {selected.student_id && selected.starts_at > now && (
+                <button className="btn ghost" onClick={() => setAsk({ msg: 'Annuler ce rendez-vous ? La famille sera prévenue par mail et le créneau redeviendra libre.', ok: 'Annuler le RDV', run: () => act(() => api.releaseSlot(selected.id), 'Rendez-vous annulé, la famille est prévenue') })}>Annuler le RDV</button>
+              )}
+              <button className="btn danger" onClick={() => setAsk({ msg: selected.student_id ? 'Supprimer ce créneau ? La famille sera prévenue par mail.' : 'Supprimer ce créneau ?', ok: 'Supprimer', run: () => act(() => api.deleteSlot(selected.id), 'Créneau supprimé') })}>Supprimer le créneau</button>
+              <button className="btn" onClick={() => setSelected(null)}>Fermer</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {ask && (
+        <div className="modal-bg top" onClick={() => setAsk(null)}>
+          <div className="modal small warn-top" onClick={(e) => e.stopPropagation()}>
+            <h2>Vous êtes sûr(e)&nbsp;?</h2>
+            <p>{ask.msg}</p>
+            <div className="row end gap">
+              <button className="btn ghost" onClick={() => setAsk(null)}>Retour</button>
+              <button className="btn danger" onClick={() => { ask.run(); setAsk(null) }}>{ask.ok}</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {toast && <div className="toast">{toast}</div>}
+    </div>
+  )
+}
