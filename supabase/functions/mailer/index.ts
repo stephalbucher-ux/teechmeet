@@ -40,7 +40,7 @@ function ics(slot: Slot, title: string, desc: string, cancel = false) {
   return btoa(unescape(encodeURIComponent(lines.join("\r\n"))));
 }
 
-function layout(title: string, body: string) {
+function layout(title: string, body: string, replyHint = false) {
   return `<!doctype html><html><body style="margin:0;background:#FFF8E7;font-family:Arial,sans-serif;color:#2B2D42">
   <div style="max-width:560px;margin:0 auto;padding:24px">
     <div style="background:#4D96FF;color:#fff;border-radius:18px 18px 0 0;padding:18px 24px;font-size:22px;font-weight:bold">🍎 Teachmeet</div>
@@ -48,11 +48,13 @@ function layout(title: string, body: string) {
       <h2 style="margin-top:0;color:#FF6B6B">${title}</h2>${body}
       ${APP_URL ? `<p style="margin-top:24px"><a href="${APP_URL}" style="background:#6BCB77;color:#fff;padding:10px 18px;border-radius:999px;text-decoration:none;font-weight:bold">Ouvrir Teachmeet</a></p>` : ""}
     </div>
-    <p style="font-size:12px;color:#777;text-align:center">Mail envoyé automatiquement, merci de ne pas y répondre.</p>
+    <p style="font-size:12px;color:#777;text-align:center">${replyHint ? "Mail envoyé automatiquement. Vous pouvez y répondre : votre message arrivera directement à l'enseignant(e)." : 'Mail envoyé automatiquement par Teachmeet.'}</p>
   </div></body></html>`;
 }
 
-async function send(to: string[], subject: string, html: string, attachment?: { name: string; content: string }) {
+type Reply = { email: string; name?: string } | undefined
+
+async function send(to: string[], subject: string, html: string, attachment?: { name: string; content: string }, replyTo?: Reply) {
   if (!to.length) return;
   const res = await fetch("https://api.brevo.com/v3/smtp/email", {
     method: "POST",
@@ -62,6 +64,7 @@ async function send(to: string[], subject: string, html: string, attachment?: { 
       to: to.map((email) => ({ email })),
       subject, htmlContent: html,
       ...(attachment ? { attachment: [attachment] } : {}),
+      ...(replyTo?.email ? { replyTo } : {}),
     }),
   });
   if (!res.ok) console.error("Brevo", res.status, await res.text());
@@ -94,11 +97,12 @@ async function handleOutbox() {
     const title = `RDV ${teacher.display_name} – ${child}`;
     const info = details(slot, teacher.display_name, child);
     const file = `rendez-vous-${slot.starts_at.slice(0, 10)}.ics`;
+    const replyTeacher: Reply = { email: teacher.email, name: teacher.display_name };
     if (ev.kind === "booked") {
       await send(student.parent_emails, `✅ Rendez-vous confirmé le ${fmtDay(slot.starts_at)}`,
         layout("Votre rendez-vous est confirmé !", `<p>Bonjour,</p><p>Votre rendez-vous avec l'enseignant(e) de ${esc(student.first_name)} est bien enregistré :</p>${info}
-        <p>Ouvrez le fichier joint pour l'ajouter à l'agenda de votre téléphone. Vous recevrez un rappel la veille.</p>`),
-        { name: file, content: ics(slot, title, `Rendez-vous parent-enseignant pour ${child}`) });
+        <p>Ouvrez le fichier joint pour l'ajouter à l'agenda de votre téléphone. Vous recevrez un rappel la veille.</p>`, true),
+        { name: file, content: ics(slot, title, `Rendez-vous parent-enseignant pour ${child}`) }, replyTeacher);
       await send([teacher.email], `📌 Nouveau rendez-vous : ${child}`,
         layout("Un parent a réservé un créneau", info),
         { name: file, content: ics(slot, title, `Rendez-vous avec les parents de ${child}`) });
@@ -106,8 +110,8 @@ async function handleOutbox() {
       const byTeacher = ev.actor === "teacher";
       await send(student.parent_emails, `❌ Rendez-vous annulé`,
         layout("Rendez-vous annulé", `<p>Bonjour,</p><p>${byTeacher ? "L'enseignant(e) a annulé ce rendez-vous" : "Votre annulation est bien prise en compte"} :</p>${info}
-        <p>Vous pouvez choisir un autre créneau sur Teachmeet.</p>`),
-        { name: file, content: ics(slot, title, "Annulé", true) });
+        <p>Vous pouvez choisir un autre créneau sur Teachmeet.</p>`, true),
+        { name: file, content: ics(slot, title, "Annulé", true) }, replyTeacher);
       if (!byTeacher) {
         await send([teacher.email], `↩️ Rendez-vous annulé : ${child}`,
           layout("Un parent a annulé son rendez-vous", `${info}<p>Le créneau est de nouveau libre.</p>`),
@@ -127,7 +131,7 @@ async function handleReminders() {
     const child = `${student.first_name} ${student.last_name}`;
     const info = details(slot, teacher.display_name, child);
     await send(student.parent_emails, `⏰ Rappel : rendez-vous ${fmtDay(slot.starts_at)} à ${fmtTime(slot.starts_at)}`,
-      layout("Petit rappel 🔔", `<p>Bonjour,</p><p>Nous vous rappelons votre rendez-vous :</p>${info}<p>Un empêchement ? Pensez à annuler sur Teachmeet pour libérer le créneau.</p>`));
+      layout("Petit rappel 🔔", `<p>Bonjour,</p><p>Nous vous rappelons votre rendez-vous :</p>${info}<p>Un empêchement ? Pensez à annuler sur Teachmeet pour libérer le créneau.</p>`, true), undefined, { email: teacher.email, name: teacher.display_name });
     await send([teacher.email], `⏰ Rappel : RDV avec les parents de ${child}`, layout("Rappel de rendez-vous", info));
   }
   return data?.length ?? 0;

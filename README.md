@@ -4,7 +4,7 @@ Prise de rendez-vous parents-enseignants pour l'école primaire. Gratuit, sans p
 
 - **Enseignant** : compte avec mot de passe, import de la classe depuis Excel (choix des colonnes), calendrier pour ouvrir des créneaux, liste des rendez-vous, export vers son agenda, relance des familles sans RDV.
 - **Parents** : connexion avec un code reçu par mail (pas de mot de passe à retenir), réservation, changement, annulation, ajout à l'agenda du téléphone (.ics ou Google Agenda).
-- **Mails automatiques** : confirmation, annulation et rappel la veille, pour les parents et l'enseignant.
+- **Mails automatiques** : confirmation, annulation et rappel la veille, pour les parents et l'enseignant. Ils partent d'une seule adresse validée dans Brevo ; quand un parent répond, sa réponse arrive directement à l'adresse de l'enseignant (Reply-To).
 
 Sans configuration, l'application démarre en **mode démo** (données fictives dans le navigateur).
 
@@ -12,7 +12,7 @@ Sans configuration, l'application démarre en **mode démo** (données fictives 
 
 ## Mise en ligne gratuite (≈ 45 minutes, une seule fois)
 
-Tout est gratuit : Supabase (base de données, offre Free), Brevo (300 mails/jour), Netlify (hébergement), GitHub (code).
+Tout est gratuit : Supabase (base de données, offre Free), Brevo (300 mails/jour), Vercel ou Netlify (hébergement), GitHub (code).
 
 ### 1. Supabase : la base de données
 1. Créez un compte sur supabase.com, puis **New project**. Choisissez la région **Europe (Frankfurt ou Paris)**. Notez le mot de passe de la base.
@@ -35,7 +35,10 @@ Tout est gratuit : Supabase (base de données, offre Free), Brevo (300 mails/jou
 2. **Edge Functions > Secrets** : ajoutez `BREVO_API_KEY`, `MAIL_FROM` (adresse validée dans Brevo), `MAIL_FROM_NAME` (ex. « École des Tilleuls ») et `APP_URL` (l'adresse Netlify, étape 4).
 3. **Database > Extensions** : activez `pg_cron` et `pg_net`. Puis dans le SQL Editor, collez `supabase/cron.sql` après y avoir mis l'URL et la clé anon.
 
-### 4. Netlify : le site
+### 4. Le site : Vercel (ou Netlify)
+Sur Vercel : vercel.com/new > Import du dépôt, ajoutez les variables `VITE_SUPABASE_URL` et `VITE_SUPABASE_ANON_KEY` (clé « publishable »), puis Deploy.
+
+Sur Netlify :
 1. Mettez ce dossier sur GitHub (dépôt privé).
 2. Sur netlify.com : **Add new site > Import from Git**, choisissez le dépôt. Les réglages sont lus dans `netlify.toml`.
 3. **Site configuration > Environment variables** : ajoutez `VITE_SUPABASE_URL` et `VITE_SUPABASE_ANON_KEY`, puis relancez le déploiement.
