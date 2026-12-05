@@ -86,6 +86,13 @@ export function createDemoApi(): Api {
         d.students.push(...rows.map((r) => ({ ...r, id: uid() })))
       })
     },
+    async inviteParents(ids) {
+      await wait()
+      const now = new Date().toISOString()
+      let n = 0
+      mutate((d) => { d.students.forEach((s) => { if (ids.includes(s.id) && s.parent_emails.length) { s.invited_at = now; n++ } }) })
+      return n
+    },
     async updateStudent(s) { mutate((d) => { d.students = d.students.map((x) => (x.id === s.id ? s : x)) }) },
     async deleteStudent(id) {
       mutate((d) => {

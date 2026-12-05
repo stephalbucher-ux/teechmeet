@@ -20,9 +20,10 @@ export interface Student {
   class_name: string | null
   parent_emails: string[]
   parent_phone: string | null
+  invited_at?: string | null
 }
 
-export type NewStudent = Omit<Student, 'id'>
+export type NewStudent = Omit<Student, 'id' | 'invited_at'>
 
 export interface Slot {
   id: string
@@ -69,6 +70,7 @@ export interface Api {
   importStudents(rows: NewStudent[], replace: boolean): Promise<void>
   updateStudent(s: Student): Promise<void>
   deleteStudent(id: string): Promise<void>
+  inviteParents(studentIds: string[]): Promise<number>
   listSlots(fromIso: string, toIso: string): Promise<Slot[]>
   createSlots(slots: { starts_at: string; ends_at: string; location: string | null }[]): Promise<void>
   deleteSlot(id: string): Promise<void>

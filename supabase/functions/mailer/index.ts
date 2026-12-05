@@ -86,10 +86,42 @@ function details(slot: Slot, teacherName: string, child: string) {
     👩‍🏫 ${esc(teacherName)}<br>🧒 ${esc(child)}${slot.location ? `<br>📍 ${esc(slot.location)}` : ""}</p>`;
 }
 
+async function handleInvites(events: { teacher_id: string; student_id: string | null }[]) {
+  // Un seul mail par adresse et par enseignant, même pour une fratrie.
+  const byTeacher = new Map<string, string[]>();
+  for (const ev of events) if (ev.student_id) byTeacher.set(ev.teacher_id, [...(byTeacher.get(ev.teacher_id) ?? []), ev.student_id]);
+  for (const [teacherId, ids] of byTeacher) {
+    const { data: teacher } = await db.from("teachers").select("display_name,email,school").eq("id", teacherId).maybeSingle();
+    const { data: kids } = await db.from("students").select("first_name,parent_emails").in("id", ids);
+    if (!teacher || !kids) continue;
+    const byEmail = new Map<string, string[]>();
+    for (const k of kids) for (const e of k.parent_emails as string[]) byEmail.set(e, [...(byEmail.get(e) ?? []), k.first_name]);
+    const link = APP_URL ? `${APP_URL.replace(/\/$/, "")}/#/parent/connexion` : "";
+    for (const [email, names] of byEmail) {
+      const who = names.length > 1 ? names.slice(0, -1).join(", ") + " et " + names[names.length - 1] : names[0];
+      await send([email], `📅 Rendez-vous avec ${teacher.display_name} : choisissez votre créneau`,
+        layout(`Prenons rendez-vous pour ${esc(who)} !`, `<p>Bonjour,</p>
+        <p>${esc(teacher.display_name)}${teacher.school ? ` (${esc(teacher.school)})` : ""} vous propose un rendez-vous pour parler de ${esc(who)}. Choisissez le créneau qui vous convient en quelques clics :</p>
+        <ol style="font-size:16px;line-height:1.7">
+          <li>Ouvrez le site${link ? ` : <a href="${link}">${esc(link)}</a>` : ""}</li>
+          <li>Cliquez sur « Je suis parent » et saisissez cette adresse : <b>${esc(email)}</b></li>
+          <li>Recopiez le code à 6 chiffres reçu par mail, puis choisissez votre créneau.</li>
+        </ol>
+        <p>Pas de mot de passe à créer. Vous recevrez une confirmation, puis un rappel la veille du rendez-vous.</p>`, true),
+        undefined, { email: teacher.email, name: teacher.display_name });
+    }
+  }
+}
+
 async function handleOutbox() {
+  let total = 0;
+  for (let round = 0; round < 10; round++) {
   const { data, error } = await db.rpc("claim_outbox");
   if (error) throw error;
-  for (const ev of data ?? []) {
+  if (!data?.length) break;
+  total += data.length;
+  await handleInvites(data.filter((ev: { kind: string }) => ev.kind === "invite"));
+  for (const ev of data.filter((ev: { kind: string }) => ev.kind !== "invite")) {
     const slot: Slot = { id: ev.slot_id, teacher_id: ev.teacher_id, student_id: ev.student_id, starts_at: ev.starts_at, ends_at: ev.ends_at, location: ev.location };
     const { teacher, student } = await context(slot);
     if (!teacher || !student) continue;
@@ -119,7 +151,8 @@ async function handleOutbox() {
       }
     }
   }
-  return data?.length ?? 0;
+  }
+  return total;
 }
 
 async function handleReminders() {

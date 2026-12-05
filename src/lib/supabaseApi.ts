@@ -49,7 +49,7 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
       return check(await sb.from('teachers').select('id,display_name,school,email').single()) as Teacher
     },
     async listStudents() {
-      return check(await sb.from('students').select('id,last_name,first_name,class_name,parent_emails,parent_phone')
+      return check(await sb.from('students').select('id,last_name,first_name,class_name,parent_emails,parent_phone,invited_at')
         .order('class_name').order('last_name').order('first_name')) ?? []
     },
     async importStudents(rows, replace) {
@@ -60,8 +60,13 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
         check(await sb.from('students').insert(rows.slice(i, i + 500).map((r) => ({ ...r, teacher_id: u.user!.id }))))
       }
     },
+    async inviteParents(ids) {
+      const n = check(await sb.rpc('queue_invites', { p_students: ids })) as number
+      flushMail()
+      return n
+    },
     async updateStudent(s) {
-      const { id, ...rest } = s
+      const { id, invited_at: _i, ...rest } = s
       check(await sb.from('students').update(rest).eq('id', id))
     },
     async deleteStudent(id) { check(await sb.from('students').delete().eq('id', id)); flushMail() },

@@ -21,6 +21,9 @@ export default function TeacherDashboard() {
   const [toast, setToast] = useState('')
   const [error, setError] = useState('')
   const [ask, setAsk] = useState<{ msg: string; ok: string; run: () => void } | null>(null)
+  const [inviting, setInviting] = useState(false)
+  const [inviteWho, setInviteWho] = useState<'new' | 'norvd' | 'all'>('new')
+  const [inviteBusy, setInviteBusy] = useState(false)
 
   const reload = useCallback(async () => {
     try {
@@ -39,6 +42,21 @@ export default function TeacherDashboard() {
   const booked = upcoming.filter((s) => s.student_id)
   const bookedIds = new Set(booked.map((s) => s.student_id))
   const withoutRdv = students.filter((s) => !bookedIds.has(s.id))
+  const neverInvited = students.filter((s) => !s.invited_at && s.parent_emails.length)
+  const inviteGroups = { new: neverInvited, norvd: withoutRdv, all: students }
+  const freeUpcoming = upcoming.filter((s) => !s.student_id).length
+
+  async function sendInvites() {
+    const list = inviteGroups[inviteWho]
+    setInviteBusy(true)
+    try {
+      const n = await api.inviteParents(list.map((s) => s.id))
+      setInviting(false)
+      flash(api.demo ? `✉️ ${n} invitation${n > 1 ? 's' : ''} (simulée${n > 1 ? 's' : ''} en démo)` : `✉️ ${n} invitation${n > 1 ? 's' : ''} en cours d'envoi`)
+      await reload()
+    } catch (e) { setError((e as Error).message) } finally { setInviteBusy(false) }
+  }
+
   const weekSlots = slots.filter((s) => { const d = new Date(s.starts_at); return d >= weekStart && d < addDays(weekStart, 7) })
 
   function exportIcs() {
@@ -48,13 +66,6 @@ export default function TeacherDashboard() {
         title: `RDV parents ${k ? `${k.first_name} ${k.last_name}` : ''}`.trim(),
         description: k ? `Classe : ${k.class_name ?? ''}\nMail : ${k.parent_emails.join(', ')}${k.parent_phone ? `\nTél : ${k.parent_phone}` : ''}` : '' }
     }), 'mes-rendez-vous-parents.ics')
-  }
-
-  function mailWithout() {
-    const bcc = [...new Set(withoutRdv.flatMap((s) => s.parent_emails))].join(',')
-    const subject = encodeURIComponent('Rendez-vous parents-enseignant')
-    const body = encodeURIComponent(`Bonjour,\n\nJe vous propose de réserver un créneau de rendez-vous sur Teachmeet : ${location.origin}${location.pathname}#/parent/connexion\nConnectez-vous simplement avec cette adresse mail.\n\nBien cordialement,\n${teacher?.display_name ?? ''}`)
-    location.href = `mailto:?bcc=${bcc}&subject=${subject}&body=${body}`
   }
 
   async function act(fn: () => Promise<void>, msg: string) {
@@ -87,6 +98,9 @@ export default function TeacherDashboard() {
         <div className="card">
           {students.length === 0 && (
             <div className="hint">👉 Commencez par <button className="link" onClick={() => { setTab('students'); setImporting(true) }}>importer votre liste d'élèves</button> : les parents ne pourront se connecter qu'ensuite.</div>
+          )}
+          {students.length > 0 && neverInvited.length > 0 && freeUpcoming > 0 && (
+            <div className="hint">✉️ {neverInvited.length} famille{neverInvited.length > 1 ? 's n’ont' : ' n’a'} pas encore reçu d'invitation. <button className="link" onClick={() => { setInviteWho('new'); setInviting(true) }}>Inviter les parents</button></div>
           )}
           <div className="cal-toolbar">
             <div className="row gap">
@@ -121,14 +135,14 @@ export default function TeacherDashboard() {
 
       {tab === 'students' && (importing ? (
         <ImportWizard hasStudents={students.length > 0} onCancel={() => setImporting(false)}
-          onImport={async (rows, replace) => { await api.importStudents(rows, replace); setImporting(false); flash(`🎉 ${rows.length} élèves importés`); await reload() }} />
+          onImport={async (rows, replace) => { await api.importStudents(rows, replace); setImporting(false); flash(`🎉 ${rows.length} élèves importés. Pensez à inviter les parents !`); await reload() }} />
       ) : (
         <div className="card">
           <div className="row between wrap gap">
             <h2>🧒 Mes élèves</h2>
             <div className="row gap wrap">
-              {withoutRdv.length > 0 && upcoming.some((s) => !s.student_id) && (
-                <button className="btn small ghost" onClick={mailWithout} title="Ouvre votre messagerie avec les familles en copie cachée">✉️ Relancer les {withoutRdv.length} familles sans RDV</button>
+              {students.length > 0 && (
+                <button className="btn coral" onClick={() => { setInviteWho(neverInvited.length ? 'new' : 'norvd'); setInviting(true) }}>✉️ Inviter les parents</button>
               )}
               <button className="btn blue" onClick={() => setImporting(true)}>📥 Importer un fichier Excel</button>
             </div>
@@ -136,12 +150,13 @@ export default function TeacherDashboard() {
           {students.length === 0 ? <p className="muted">Aucun élève. Importez votre liste pour commencer.</p> : (
             <div className="table-wrap">
               <table>
-                <thead><tr><th>Élève</th><th>Classe</th><th>Mail(s) des parents</th><th>Téléphone</th><th>Rendez-vous</th><th></th></tr></thead>
+                <thead><tr><th>Élève</th><th>Classe</th><th>Mail(s) des parents</th><th>Téléphone</th><th>Invitation</th><th>Rendez-vous</th><th></th></tr></thead>
                 <tbody>
                   {students.map((s) => { const r = booked.find((b) => b.student_id === s.id); return (
                     <tr key={s.id}>
                       <td><b>{s.last_name}</b> {s.first_name}</td><td>{s.class_name}</td>
                       <td>{s.parent_emails.join(', ')}</td><td>{s.parent_phone}</td>
+                      <td>{s.invited_at ? <span className="pill blue" title={new Date(s.invited_at).toLocaleString('fr-FR')}>envoyée le {new Date(s.invited_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}</span> : <span className="pill">non</span>}</td>
                       <td>{r ? <span className="pill green">{cap(fmtDay(r.starts_at))} {fmtTime(r.starts_at)}</span> : <span className="pill">pas encore</span>}</td>
                       <td><button className="icon-btn" title="Retirer cet élève" onClick={() => setAsk({ msg: `Retirer ${s.first_name} ${s.last_name} de la liste ?${r ? ' Son rendez-vous sera annulé.' : ''}`, ok: 'Retirer', run: () => act(() => api.deleteStudent(s.id), 'Élève retiré') })}>🗑️</button></td>
                     </tr>) })}
@@ -175,6 +190,29 @@ export default function TeacherDashboard() {
               )}
               <button className="btn danger" onClick={() => setAsk({ msg: selected.student_id ? 'Supprimer ce créneau ? La famille sera prévenue par mail.' : 'Supprimer ce créneau ?', ok: 'Supprimer', run: () => act(() => api.deleteSlot(selected.id), 'Créneau supprimé') })}>Supprimer le créneau</button>
               <button className="btn" onClick={() => setSelected(null)}>Fermer</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {inviting && (
+        <div className="modal-bg" onClick={() => setInviting(false)}>
+          <div className="modal small invite" onClick={(e) => e.stopPropagation()}>
+            <h2>✉️ Inviter les parents</h2>
+            <p>Chaque famille reçoit un mail avec le lien du site et la marche à suivre pour réserver. Si elle répond au mail, la réponse arrive dans votre boîte ({teacher?.email}).</p>
+            {freeUpcoming === 0 && <p className="warn">Vous n'avez aucun créneau libre à venir : ouvrez d'abord des créneaux, sinon les parents ne pourront rien réserver.</p>}
+            <div className="choices">
+              {([['new', 'Les familles jamais invitées'], ['norvd', 'Les familles sans rendez-vous (relance)'], ['all', 'Toutes les familles']] as const).map(([k, label]) => (
+                <label key={k} className={`choice ${inviteWho === k ? 'on' : ''}`}>
+                  <input type="radio" checked={inviteWho === k} onChange={() => setInviteWho(k)} />
+                  <span>{label}</span><b>{inviteGroups[k].length}</b>
+                </label>
+              ))}
+            </div>
+            <div className="row end gap">
+              <button className="btn ghost" onClick={() => setInviting(false)}>Annuler</button>
+              <button className="btn coral" disabled={inviteBusy || inviteGroups[inviteWho].length === 0} onClick={sendInvites}>
+                {inviteBusy ? 'Envoi…' : `Envoyer ${inviteGroups[inviteWho].length} invitation${inviteGroups[inviteWho].length > 1 ? 's' : ''}`}
+              </button>
             </div>
           </div>
         </div>
