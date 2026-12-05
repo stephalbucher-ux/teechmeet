@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../lib/api'
 import type { Slot, Student, Teacher } from '../lib/types'
 import { addDays, cap, fmtDay, fmtTime, startOfWeek } from '../lib/dates'
@@ -6,6 +6,7 @@ import { downloadIcs } from '../lib/ics'
 import WeekCalendar from '../components/WeekCalendar'
 import SlotGenerator, { type NewSlot } from '../components/SlotGenerator'
 import ImportWizard from '../components/ImportWizard'
+import ManualBooking from '../components/ManualBooking'
 
 type Tab = 'calendar' | 'students'
 
@@ -22,6 +23,8 @@ export default function TeacherDashboard() {
   const [error, setError] = useState('')
   const [ask, setAsk] = useState<{ msg: string; ok: string; run: () => void } | null>(null)
   const [inviting, setInviting] = useState(false)
+  const [manual, setManual] = useState<{ studentId?: string; slotId?: string } | null>(null)
+  const jumped = useRef(false)
   const [inviteWho, setInviteWho] = useState<'new' | 'norvd' | 'all'>('new')
   const [inviteBusy, setInviteBusy] = useState(false)
 
@@ -31,6 +34,15 @@ export default function TeacherDashboard() {
       const to = addDays(new Date(), 400).toISOString()
       const [t, st, sl] = await Promise.all([api.getTeacher(), api.listStudents(), api.listSlots(from, to)])
       setTeacher(t); setStudents(st); setSlots(sl)
+      // À l'ouverture : si la semaine en cours est vide, on affiche directement la semaine des prochains créneaux
+      if (!jumped.current) {
+        jumped.current = true
+        const ws = startOfWeek(new Date()), we = addDays(ws, 7)
+        const nowIso = new Date().toISOString()
+        const thisWeek = sl.some((x) => { const d = new Date(x.starts_at); return d >= ws && d < we })
+        const next = sl.find((x) => x.starts_at > nowIso)
+        if (!thisWeek && next) setWeekStart(startOfWeek(new Date(next.starts_at)))
+      }
     } catch (e) { setError((e as Error).message) }
   }, [])
   useEffect(() => { reload() }, [reload])
@@ -56,6 +68,9 @@ export default function TeacherDashboard() {
       await reload()
     } catch (e) { setError((e as Error).message) } finally { setInviteBusy(false) }
   }
+
+  const nextSlot = upcoming.find((s) => !s.student_id && s.starts_at > now) ?? upcoming.find((s) => s.starts_at > now)
+  const goNext = () => { if (nextSlot) setWeekStart(startOfWeek(new Date(nextSlot.starts_at))) }
 
   const weekSlots = slots.filter((s) => { const d = new Date(s.starts_at); return d >= weekStart && d < addDays(weekStart, 7) })
 
@@ -107,10 +122,12 @@ export default function TeacherDashboard() {
               <button className="btn small ghost" onClick={() => setWeekStart(addDays(weekStart, -7))}>◀</button>
               <button className="btn small ghost" onClick={() => setWeekStart(startOfWeek(new Date()))}>Aujourd'hui</button>
               <button className="btn small ghost" onClick={() => setWeekStart(addDays(weekStart, 7))}>▶</button>
+              <button className="btn small blue" disabled={!nextSlot} onClick={goNext} title={nextSlot ? `Prochain créneau : ${fmtDay(nextSlot.starts_at)} à ${fmtTime(nextSlot.starts_at)}` : 'Aucun créneau à venir'}>⏭ Prochains créneaux</button>
               <b className="week-label">Semaine du {fmtDay(weekStart)}</b>
             </div>
             <div className="row gap wrap">
               <button className="btn small ghost" disabled={!booked.length} onClick={exportIcs} title="Fichier à ouvrir sur votre téléphone ou ordinateur">📲 Mes RDV dans mon agenda</button>
+              <button className="btn small coral" disabled={!students.length} onClick={() => setManual({})}>📌 Poser un RDV</button>
               <button className="btn green" onClick={() => setGeneratorDate(addDays(weekStart, new Date() > weekStart ? Math.min(5, (new Date().getDay() + 6) % 7) : 0))}>+ Ouvrir des créneaux</button>
             </div>
           </div>
@@ -158,7 +175,7 @@ export default function TeacherDashboard() {
                       <td>{s.parent_emails.join(', ')}</td><td>{s.parent_phone}</td>
                       <td>{s.invited_at ? <span className="pill blue" title={new Date(s.invited_at).toLocaleString('fr-FR')}>envoyée le {new Date(s.invited_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}</span> : <span className="pill">non</span>}</td>
                       <td>{r ? <span className="pill green">{cap(fmtDay(r.starts_at))} {fmtTime(r.starts_at)}</span> : <span className="pill">pas encore</span>}</td>
-                      <td><button className="icon-btn" title="Retirer cet élève" onClick={() => setAsk({ msg: `Retirer ${s.first_name} ${s.last_name} de la liste ?${r ? ' Son rendez-vous sera annulé.' : ''}`, ok: 'Retirer', run: () => act(() => api.deleteStudent(s.id), 'Élève retiré') })}>🗑️</button></td>
+                      <td className="nowrap"><button className="icon-btn" title="Poser un rendez-vous pour cet élève" onClick={() => setManual({ studentId: s.id })}>📌</button><button className="icon-btn" title="Retirer cet élève" onClick={() => setAsk({ msg: `Retirer ${s.first_name} ${s.last_name} de la liste ?${r ? ' Son rendez-vous sera annulé.' : ''}`, ok: 'Retirer', run: () => act(() => api.deleteStudent(s.id), 'Élève retiré') })}>🗑️</button></td>
                     </tr>) })}
                 </tbody>
               </table>
@@ -185,6 +202,9 @@ export default function TeacherDashboard() {
               </div>
             ) : <p className="muted">Élève retiré de la liste.</p>)}
             <div className="row end gap wrap">
+              {!selected.student_id && selected.starts_at > now && students.length > 0 && (
+                <button className="btn coral" onClick={() => { setManual({ slotId: selected.id }); setSelected(null) }}>📌 Réserver pour un élève</button>
+              )}
               {selected.student_id && selected.starts_at > now && (
                 <button className="btn ghost" onClick={() => setAsk({ msg: 'Annuler ce rendez-vous ? La famille sera prévenue par mail et le créneau redeviendra libre.', ok: 'Annuler le RDV', run: () => act(() => api.releaseSlot(selected.id), 'Rendez-vous annulé, la famille est prévenue') })}>Annuler le RDV</button>
               )}
@@ -193,6 +213,19 @@ export default function TeacherDashboard() {
             </div>
           </div>
         </div>
+      )}
+      {manual && (
+        <ManualBooking students={students} slots={slots} initialStudentId={manual.studentId} initialSlotId={manual.slotId}
+          onClose={() => setManual(null)}
+          onBook={async (studentId, target) => {
+            await api.teacherBook(studentId, target)
+            const k = byId.get(studentId)
+            flash(`📌 Rendez-vous posé pour ${k?.first_name ?? 'l’élève'}${api.demo ? '' : ', la famille est prévenue par mail'}`)
+            const when = 'slotId' in target ? slots.find((x) => x.id === target.slotId)?.starts_at : target.slot.starts_at
+            if (when) setWeekStart(startOfWeek(new Date(when)))
+            setTab('calendar')
+            await reload()
+          }} />
       )}
       {inviting && (
         <div className="modal-bg" onClick={() => setInviting(false)}>

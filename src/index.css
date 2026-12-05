@@ -244,3 +244,12 @@ tbody tr:nth-child(even):not(.bad) td { background: #FFFDF7; }
 .choice b { font-family: 'Fredoka', sans-serif; font-size: 1.2rem; background: var(--yellow-soft); border-radius: 999px; padding: 0 10px; }
 .choice.on { border-color: var(--coral); background: #FFF6F6; }
 .choice input { accent-color: var(--coral); width: 18px; height: 18px; }
+
+/* ---------- RDV manuel ---------- */
+.modal.manual { border-top-color: var(--coral); }
+.modal.manual select[size] { padding: 4px; }
+.modal.manual select[size] option { padding: 6px 8px; border-radius: 8px; }
+.choices.two { grid-template-columns: 1fr 1fr; }
+@media (max-width: 520px) { .choices.two { grid-template-columns: 1fr; } }
+.nowrap { white-space: nowrap; }
+.field .warn { font-weight: 500; font-size: .9rem; }

@@ -108,6 +108,18 @@ export function createDemoApi(): Api {
     async deleteSlot(id) { mutate((d) => { d.slots = d.slots.filter((s) => s.id !== id) }) },
     async releaseSlot(id) { mutate((d) => { const s = d.slots.find((x) => x.id === id); if (s) { s.student_id = null; s.booked_at = null } }) },
 
+    async teacherBook(studentId, target) {
+      await wait()
+      mutate((d) => {
+        let s = 'slotId' in target ? d.slots.find((x) => x.id === target.slotId) : undefined
+        if (!('slotId' in target)) { s = { ...target.slot, id: uid(), student_id: null, booked_at: null }; d.slots.push(s) }
+        if (!s) throw new Error('Créneau introuvable')
+        if (s.student_id) throw new Error('Ce créneau est déjà pris.')
+        const now = new Date().toISOString()
+        d.slots.forEach((x) => { if (x.student_id === studentId && x.starts_at > now) { x.student_id = null; x.booked_at = null } })
+        s.student_id = studentId; s.booked_at = now
+      })
+    },
     async myChildren(): Promise<Child[]> {
       db = load()
       return myKids().map((s) => ({ student_id: s.id, first_name: s.first_name, last_name: s.last_name, class_name: s.class_name, teacher_id: TEACHER.id, teacher_name: TEACHER.display_name, school: TEACHER.school }))

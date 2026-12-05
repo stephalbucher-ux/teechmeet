@@ -75,6 +75,8 @@ export interface Api {
   createSlots(slots: { starts_at: string; ends_at: string; location: string | null }[]): Promise<void>
   deleteSlot(id: string): Promise<void>
   releaseSlot(id: string): Promise<void>
+  /** Le prof pose lui-même un RDV : sur un créneau existant (slotId) ou sur un nouvel horaire (slot). */
+  teacherBook(studentId: string, target: { slotId: string } | { slot: { starts_at: string; ends_at: string; location: string | null } }): Promise<void>
   // Parent
   myChildren(): Promise<Child[]>
   parentSlots(studentId: string): Promise<ParentSlot[]>

@@ -84,6 +84,24 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
       check(await sb.from('slots').update({ student_id: null, booked_at: null, reminder_sent: false }).eq('id', id)); flushMail()
     },
 
+    async teacherBook(studentId, target) {
+      let slotId: string
+      if ('slotId' in target) slotId = target.slotId
+      else {
+        const { data: u } = await sb.auth.getUser()
+        if (!u.user) throw new Error('Session expirée')
+        const row = check(await sb.from('slots').insert({ ...target.slot, teacher_id: u.user.id }).select('id').single()) as { id: string }
+        slotId = row.id
+      }
+      const free = check(await sb.from('slots').select('id,student_id').eq('id', slotId).single()) as { student_id: string | null }
+      if (free.student_id) throw new Error('Ce créneau est déjà pris.')
+      // Un seul RDV à venir par élève : l'ancien est libéré (la famille est prévenue du changement)
+      check(await sb.from('slots').update({ student_id: null, booked_at: null, reminder_sent: false })
+        .eq('student_id', studentId).gt('starts_at', new Date().toISOString()).neq('id', slotId))
+      check(await sb.from('slots').update({ student_id: studentId, booked_at: new Date().toISOString(), reminder_sent: false })
+        .eq('id', slotId).is('student_id', null))
+      flushMail()
+    },
     async myChildren() { return check(await sb.rpc('my_children')) ?? [] },
     async parentSlots(studentId) { return check(await sb.rpc('parent_slots', { p_student: studentId })) ?? [] },
     async book(slotId, studentId) { check(await sb.rpc('book_slot', { p_slot: slotId, p_student: studentId })); flushMail() },

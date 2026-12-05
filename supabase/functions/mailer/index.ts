@@ -159,12 +159,14 @@ async function handleEvent(ev: any) {
     const replyTeacher: Reply = { email: teacher.email, name: teacher.display_name };
     if (ev.kind === "booked") {
       await send(student.parent_emails, `✅ Rendez-vous confirmé le ${fmtDay(slot.starts_at)}`,
-        layout("Votre rendez-vous est confirmé !", `<p>Bonjour,</p><p>Votre rendez-vous avec l'enseignant(e) de ${esc(student.first_name)} est bien enregistré :</p>${info}
+        layout("Votre rendez-vous est confirmé !", `<p>Bonjour,</p><p>Votre rendez-vous avec l'enseignant(e) de ${esc(student.first_name)} est bien enregistré${ev.actor === "teacher" ? " (posé par l'enseignant(e))" : ""} :</p>${info}
         <p>Ouvrez le fichier joint pour l'ajouter à l'agenda de votre téléphone. Vous recevrez un rappel la veille.</p>`, true),
         { name: file, content: ics(slot, title, `Rendez-vous parent-enseignant pour ${child}`) }, replyTeacher);
-      await send([teacher.email], `📌 Nouveau rendez-vous : ${child}`,
-        layout("Un parent a réservé un créneau", info),
-        { name: file, content: ics(slot, title, `Rendez-vous avec les parents de ${child}`) });
+      if (ev.actor !== "teacher") {
+        await send([teacher.email], `📌 Nouveau rendez-vous : ${child}`,
+          layout("Un parent a réservé un créneau", info),
+          { name: file, content: ics(slot, title, `Rendez-vous avec les parents de ${child}`) });
+      }
     } else {
       const byTeacher = ev.actor === "teacher";
       await send(student.parent_emails, `❌ Rendez-vous annulé`,
