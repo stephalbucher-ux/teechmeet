@@ -7,8 +7,9 @@ import WeekCalendar from '../components/WeekCalendar'
 import SlotGenerator, { type NewSlot } from '../components/SlotGenerator'
 import ImportWizard from '../components/ImportWizard'
 import ManualBooking from '../components/ManualBooking'
+import PasswordForm from '../components/PasswordForm'
 
-type Tab = 'calendar' | 'students'
+type Tab = 'calendar' | 'students' | 'settings'
 
 export default function TeacherDashboard() {
   const [teacher, setTeacher] = useState<Teacher | null>(null)
@@ -106,6 +107,7 @@ export default function TeacherDashboard() {
       <div className="tabs big">
         <button className={tab === 'calendar' ? 'active' : ''} onClick={() => setTab('calendar')}>📅 Mon calendrier</button>
         <button className={tab === 'students' ? 'active' : ''} onClick={() => setTab('students')}>🧒 Mes élèves ({students.length})</button>
+        <button className={tab === 'settings' ? 'active' : ''} onClick={() => setTab('settings')}>⚙️ Paramètres</button>
       </div>
       {error && <p className="error" onClick={() => setError('')}>{error}</p>}
 
@@ -147,6 +149,14 @@ export default function TeacherDashboard() {
                 </li>) })}
             </ul>
           )}
+        </div>
+      )}
+
+      {tab === 'settings' && (
+        <div className="card narrow">
+          <h2>🔑 Changer mon mot de passe</h2>
+          {teacher && <p>Compte : <b>{teacher.email}</b></p>}
+          <PasswordForm />
         </div>
       )}
 

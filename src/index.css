@@ -253,3 +253,5 @@ tbody tr:nth-child(even):not(.bad) td { background: #FFFDF7; }
 @media (max-width: 520px) { .choices.two { grid-template-columns: 1fr; } }
 .nowrap { white-space: nowrap; }
 .field .warn { font-weight: 500; font-size: .9rem; }
+.center { text-align: center; margin: 12px 0 0; }
+.card.narrow { max-width: 480px; }

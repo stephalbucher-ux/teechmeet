@@ -2,6 +2,9 @@ import { createClient, type Session } from '@supabase/supabase-js'
 import type { Api, SessionInfo, Teacher } from './types'
 
 export function createSupabaseApi(url: string, anonKey: string): Api {
+  // Lien « mot de passe oublié » : Supabase renvoie vers l'appli avec #access_token=…&type=recovery.
+  // On le repère avant que le client ne nettoie l'adresse.
+  let recovery = typeof location !== 'undefined' && /type=recovery/.test(location.hash)
   const sb = createClient(url, anonKey, { auth: { persistSession: true, autoRefreshToken: true } })
 
   async function toInfo(s: Session | null): Promise<SessionInfo | null> {
@@ -24,7 +27,7 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
       return toInfo(data.session)
     },
     onSessionChange(cb) {
-      const { data } = sb.auth.onAuthStateChange((_e, s) => { setTimeout(async () => cb(await toInfo(s)), 0) })
+      const { data } = sb.auth.onAuthStateChange((e, s) => { if (e === 'PASSWORD_RECOVERY') recovery = true; setTimeout(async () => cb(await toInfo(s)), 0) })
       return () => data.subscription.unsubscribe()
     },
     async teacherSignIn(email, password) {
@@ -43,7 +46,15 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
     async parentVerifyCode(email, code) {
       check(await sb.auth.verifyOtp({ email: email.trim().toLowerCase(), token: code.trim(), type: 'email' }))
     },
-    async signOut() { await sb.auth.signOut() },
+    async signOut() { recovery = false; await sb.auth.signOut() },
+    async teacherSendResetLink(email) {
+      check(await sb.auth.resetPasswordForEmail(email.trim().toLowerCase(), { redirectTo: location.origin + location.pathname }))
+    },
+    isPasswordRecovery() { return recovery },
+    async changePassword(newPassword) {
+      check(await sb.auth.updateUser({ password: newPassword }))
+      recovery = false
+    },
 
     async getTeacher() {
       return check(await sb.from('teachers').select('id,display_name,school,email').single()) as Teacher
@@ -115,6 +126,9 @@ function translate(msg: string): string {
     'Email not confirmed': "Votre adresse n'est pas encore confirmée : cliquez sur le lien reçu par mail.",
     'Token has expired or is invalid': 'Code incorrect ou expiré. Demandez-en un nouveau.',
     'User already registered': 'Un compte existe déjà avec cette adresse.',
+    'New password should be different': "Le nouveau mot de passe doit être différent de l'ancien.",
+    'Auth session missing': 'Le lien a expiré. Redemandez un lien depuis « Mot de passe oublié ? ».',
+    'Email link is invalid or has expired': 'Le lien a expiré. Redemandez un lien depuis « Mot de passe oublié ? ».',
     'Database error saving new user': "Code établissement invalide. Demandez-le à la direction.",
   }
   for (const k of Object.keys(m)) if (msg.includes(k)) return m[k]

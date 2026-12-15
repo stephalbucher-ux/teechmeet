@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { api } from '../lib/api'
 
 export default function TeacherLogin() {
-  const [mode, setMode] = useState<'login' | 'signup'>('login')
+  const [mode, setMode] = useState<'login' | 'signup' | 'forgot'>('login')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [name, setName] = useState('')
@@ -17,7 +17,10 @@ export default function TeacherLogin() {
     setBusy(true); setError(''); setInfo('')
     try {
       if (mode === 'login') await api.teacherSignIn(email, password)
-      else {
+      else if (mode === 'forgot') {
+        await api.teacherSendResetLink(email)
+        setInfo('📬 Si un compte existe avec cette adresse, un mail vient de partir. Cliquez sur le lien qu’il contient pour choisir un nouveau mot de passe (pensez à regarder dans les indésirables).')
+      } else {
         const r = await api.teacherSignUp({ email, password, name, school, code })
         if (r.needsConfirmation) setInfo('Compte créé ! Cliquez sur le lien reçu par mail pour l’activer, puis connectez-vous.')
       }
@@ -29,7 +32,7 @@ export default function TeacherLogin() {
       <div className="auth-emoji">👩‍🏫</div>
       <h1>Espace enseignant</h1>
       <div className="tabs">
-        <button className={mode === 'login' ? 'active' : ''} onClick={() => setMode('login')}>Se connecter</button>
+        <button className={mode !== 'signup' ? 'active' : ''} onClick={() => setMode('login')}>Se connecter</button>
         <button className={mode === 'signup' ? 'active' : ''} onClick={() => setMode('signup')}>Créer mon compte</button>
       </div>
       {api.demo && <p className="demo-note">Démo : cliquez simplement sur le bouton, aucun identifiant n'est vérifié.</p>}
@@ -42,11 +45,14 @@ export default function TeacherLogin() {
           </>
         )}
         <label className="field">Adresse mail<input type="email" required={!api.demo} value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" /></label>
-        <label className="field">Mot de passe<input type="password" required={!api.demo} minLength={api.demo ? 0 : 8} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} /></label>
+        {mode !== 'forgot' && <label className="field">Mot de passe<input type="password" required={!api.demo} minLength={api.demo ? 0 : 8} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} /></label>}
+        {mode === 'forgot' && <p>Indiquez l’adresse mail de votre compte : vous recevrez un lien pour choisir un nouveau mot de passe.</p>}
         {error && <p className="error">{error}</p>}
         {info && <p className="success">{info}</p>}
-        <button className="btn coral full" disabled={busy}>{busy ? '…' : mode === 'login' ? 'Me connecter' : 'Créer mon compte'}</button>
+        <button className="btn coral full" disabled={busy}>{busy ? '…' : mode === 'login' ? 'Me connecter' : mode === 'forgot' ? 'Recevoir le lien par mail' : 'Créer mon compte'}</button>
       </form>
+      {mode === 'login' && <p className="center"><button className="link" onClick={() => { setMode('forgot'); setError(''); setInfo('') }}>Mot de passe oublié&nbsp;?</button></p>}
+      {mode === 'forgot' && <p className="center"><button className="link" onClick={() => { setMode('login'); setError(''); setInfo('') }}>← Retour à la connexion</button></p>}
     </div>
   )
 }
