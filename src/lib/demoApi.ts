@@ -70,6 +70,9 @@ export function createDemoApi(): Api {
     async parentSendCode() { await wait() },
     async parentVerifyCode(email) { await wait(); setSession({ role: 'parent', email: email.trim().toLowerCase() }) },
     async signOut() { setSession(null) },
+    async teacherSendResetLink() { await wait() },
+    isPasswordRecovery() { return false },
+    async changePassword() { await wait() },
 
     async getTeacher() { return TEACHER },
     async listStudents() {

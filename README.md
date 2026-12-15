@@ -29,6 +29,7 @@ Tout est gratuit : Supabase (base de données, offre Free), Brevo (300 mails/jou
 2. **SMTP & API** : créez une **clé API** (pour la fonction mailer) et notez les identifiants **SMTP** (serveur `smtp-relay.brevo.com`, port 587, identifiant, mot de passe SMTP).
 3. Dans Supabase, **Authentication > Emails > SMTP Settings** : activez « Custom SMTP » et saisissez les identifiants SMTP Brevo. (Obligatoire : le service mail par défaut de Supabase n'envoie qu'aux membres du projet.)
 4. Dans **Authentication > Emails > Templates > Magic Link**, collez `supabase/email-code-template.html` : les parents recevront un code à 6 chiffres.
+5. Dans **Authentication > Emails > Templates > Reset Password**, collez `supabase/email-reset-password-template.html` (mail « mot de passe oublié » des enseignants). Vérifiez aussi que **Authentication > URL Configuration > Site URL** contient bien l'adresse Vercel de l'appli : le lien du mail ramène vers cette adresse.
 
 ### 3. La fonction d'envoi des rappels
 > ⚠️ Brevo bloque par défaut les appels venant d'adresses IP inconnues (erreur « Brevo 401 … unrecognised IP address » dans les logs de la fonction). Les serveurs de Supabase changent d'adresse : dans Brevo, ouvrez **Paramètres > Sécurité > IP autorisées** (app.brevo.com/security/authorised_ips) et **désactivez le blocage des IP inconnues**.

@@ -64,6 +64,12 @@ export interface Api {
   parentSendCode(email: string): Promise<void>
   parentVerifyCode(email: string, code: string): Promise<void>
   signOut(): Promise<void>
+  /** Envoie à l'enseignant un lien par mail pour choisir un nouveau mot de passe. */
+  teacherSendResetLink(email: string): Promise<void>
+  /** Vrai si la page a été ouverte depuis le lien « mot de passe oublié » reçu par mail. */
+  isPasswordRecovery(): boolean
+  /** Change le mot de passe de l'utilisateur connecté. */
+  changePassword(newPassword: string): Promise<void>
   // Enseignant
   getTeacher(): Promise<Teacher>
   listStudents(): Promise<Student[]>

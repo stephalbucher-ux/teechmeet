@@ -9,9 +9,11 @@ import ParentLogin from './pages/ParentLogin'
 import TeacherDashboard from './pages/TeacherDashboard'
 import ParentDashboard from './pages/ParentDashboard'
 import Privacy from './pages/Privacy'
+import NewPassword from './pages/NewPassword'
 
 export default function App() {
   const [session, setSession] = useState<SessionInfo | null | undefined>(undefined)
+  const [recoveryDone, setRecoveryDone] = useState(false)
 
   useEffect(() => {
     api.getSession().then(setSession)
@@ -38,6 +40,7 @@ export default function App() {
         )}
       </header>
       <main>
+        {session && api.isPasswordRecovery() && !recoveryDone ? <NewPassword onDone={() => setRecoveryDone(true)} /> : (
         <Routes>
           <Route path="/" element={session ? <Navigate to={session.role === 'teacher' ? '/prof' : '/parent'} /> : <Home />} />
           <Route path="/prof/connexion" element={session?.role === 'teacher' ? <Navigate to="/prof" /> : <TeacherLogin />} />
@@ -47,6 +50,7 @@ export default function App() {
           <Route path="/confidentialite" element={<Privacy />} />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
+        )}
       </main>
       <footer className="footer">
         <span>✏️ Teachmeet · gratuit et sans publicité</span>
