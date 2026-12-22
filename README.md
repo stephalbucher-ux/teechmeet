@@ -6,7 +6,9 @@ Prise de rendez-vous parents-enseignants pour l'école primaire. Gratuit, sans p
 - **Parents** : connexion avec un code reçu par mail (pas de mot de passe à retenir), réservation, changement, annulation, ajout à l'agenda du téléphone (.ics ou Google Agenda).
 - **Mails automatiques** : confirmation, annulation et rappel la veille, pour les parents et l'enseignant. Ils partent d'une seule adresse validée dans Brevo ; quand un parent répond, sa réponse arrive directement à l'adresse de l'enseignant (Reply-To).
 
-Sans configuration, l'application démarre en **mode démo** (données fictives dans le navigateur).
+**Adresse de l'application : https://teechmeet-7fkz.vercel.app** (définie dans `src/lib/config.ts`, à modifier si elle change).
+
+Le **mode démo** (données fictives dans le navigateur) s'ouvre en développement, ou si le site est construit avec `VITE_DEMO=true`. Un site en ligne sans configuration Supabase n'ouvre pas la démo : il renvoie vers l'adresse de l'application.
 
 ---
 
