@@ -79,6 +79,12 @@ a { color: var(--blue); }
 .field { display: flex; flex-direction: column; gap: 6px; font-weight: 600; margin-bottom: 14px; flex: 1; min-width: 130px; }
 input, select { font: inherit; padding: 10px 12px; border: 2px solid var(--line); border-radius: 12px; background: #fff; color: var(--ink); }
 input:focus, select:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 4px var(--blue-soft); }
+.password-input { position: relative; display: flex; }
+.password-input input { flex: 1; min-width: 0; padding-right: 50px; }
+.password-input input::-ms-reveal { display: none; }
+.password-input button { position: absolute; inset: 0 0 0 auto; width: 46px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 12px; background: none; color: var(--muted); cursor: pointer; }
+.password-input button:hover { color: var(--ink); }
+.password-input button:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px; }
 .check { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 .check input { width: 18px; height: 18px; accent-color: var(--blue); }
 .row { display: flex; align-items: center; }

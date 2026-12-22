@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { api } from '../lib/api'
+import PasswordInput from './PasswordInput'
 
 /** Formulaire « nouveau mot de passe » (paramètres enseignant et retour du lien reçu par mail). */
 export default function PasswordForm({ onDone, submitLabel = 'Enregistrer le nouveau mot de passe' }: { onDone?: () => void; submitLabel?: string }) {
@@ -24,8 +25,8 @@ export default function PasswordForm({ onDone, submitLabel = 'Enregistrer le nou
 
   return (
     <form onSubmit={submit}>
-      <label className="field">Nouveau mot de passe<input type="password" required minLength={8} value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password" placeholder="8 caractères minimum" /></label>
-      <label className="field">Confirmer le mot de passe<input type="password" required minLength={8} value={pw2} onChange={(e) => setPw2(e.target.value)} autoComplete="new-password" /></label>
+      <PasswordInput label="Nouveau mot de passe" required minLength={8} value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password" placeholder="8 caractères minimum" />
+      <PasswordInput label="Confirmer le mot de passe" required minLength={8} value={pw2} onChange={(e) => setPw2(e.target.value)} autoComplete="new-password" />
       {error && <p className="error">{error}</p>}
       {ok && <p className="success">✅ Mot de passe modifié. Utilisez-le à votre prochaine connexion.</p>}
       <button className="btn coral full" disabled={busy}>{busy ? '…' : submitLabel}</button>
