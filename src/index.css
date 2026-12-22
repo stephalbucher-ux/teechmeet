@@ -255,3 +255,19 @@ tbody tr:nth-child(even):not(.bad) td { background: #FFFDF7; }
 .field .warn { font-weight: 500; font-size: .9rem; }
 .center { text-align: center; margin: 12px 0 0; }
 .card.narrow { max-width: 480px; }
+
+/* ---------- Installation de l'appli ---------- */
+.footer { flex-wrap: wrap; gap: 8px 24px; }
+.footer .link { margin: 0; }
+.install {
+  position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 40;
+  width: min(440px, calc(100% - 20px)); display: flex; gap: 14px; align-items: flex-start;
+  background: #fff; border: 3px solid var(--yellow); border-radius: var(--radius); padding: 16px;
+  box-shadow: 0 12px 36px rgba(43, 45, 66, .25); animation: fade .2s;
+}
+.install img { border-radius: 14px; flex: none; }
+.install-body { flex: 1; min-width: 0; }
+.install-body > b { font-family: 'Fredoka', 'Nunito', system-ui, sans-serif; font-size: 1.1rem; font-weight: 600; }
+.install p { margin: 4px 0 10px; }
+.install ol { margin: 8px 0 10px; padding-left: 20px; display: grid; gap: 4px; }
+@media (min-width: 900px) { .install { left: auto; right: 20px; transform: none; } }

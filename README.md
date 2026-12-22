@@ -4,6 +4,7 @@ Prise de rendez-vous parents-enseignants pour l'école primaire. Gratuit, sans p
 
 - **Enseignant** : compte avec mot de passe, import de la classe depuis Excel (choix des colonnes), calendrier pour ouvrir des créneaux, liste des rendez-vous, export vers son agenda, relance des familles sans RDV.
 - **Parents** : connexion avec un code reçu par mail (pas de mot de passe à retenir), réservation, changement, annulation, ajout à l'agenda du téléphone (.ics ou Google Agenda).
+- **Installation** : à l'ouverture du lien, l'appli propose de s'installer sur le téléphone ou l'ordinateur, sans store. « Plus tard » la fait revenir 7 jours après ; un lien reste en bas de page.
 - **Mails automatiques** : confirmation, annulation et rappel la veille, pour les parents et l'enseignant. Ils partent d'une seule adresse validée dans Brevo ; quand un parent répond, sa réponse arrive directement à l'adresse de l'enseignant (Reply-To).
 
 Sans configuration, l'application démarre en **mode démo** (données fictives dans le navigateur).

@@ -3,6 +3,8 @@ import { HashRouter, Link, Navigate, Route, Routes } from 'react-router-dom'
 import { api } from './lib/api'
 import type { SessionInfo } from './lib/types'
 import { resetDemo } from './lib/demoApi'
+import { canOffer } from './lib/install'
+import InstallCard from './components/InstallCard'
 import Home from './pages/Home'
 import TeacherLogin from './pages/TeacherLogin'
 import ParentLogin from './pages/ParentLogin'
@@ -14,6 +16,7 @@ import NewPassword from './pages/NewPassword'
 export default function App() {
   const [session, setSession] = useState<SessionInfo | null | undefined>(undefined)
   const [recoveryDone, setRecoveryDone] = useState(false)
+  const [installAsked, setInstallAsked] = useState(false)
 
   useEffect(() => {
     api.getSession().then(setSession)
@@ -21,6 +24,8 @@ export default function App() {
   }, [])
 
   if (session === undefined) return <div className="loading">Chargement…</div>
+
+  const recovering = Boolean(session && api.isPasswordRecovery() && !recoveryDone)
 
   return (
     <HashRouter>
@@ -40,7 +45,7 @@ export default function App() {
         )}
       </header>
       <main>
-        {session && api.isPasswordRecovery() && !recoveryDone ? <NewPassword onDone={() => setRecoveryDone(true)} /> : (
+        {recovering ? <NewPassword onDone={() => setRecoveryDone(true)} /> : (
         <Routes>
           <Route path="/" element={session ? <Navigate to={session.role === 'teacher' ? '/prof' : '/parent'} /> : <Home />} />
           <Route path="/prof/connexion" element={session?.role === 'teacher' ? <Navigate to="/prof" /> : <TeacherLogin />} />
@@ -55,7 +60,9 @@ export default function App() {
       <footer className="footer">
         <span>✏️ Teachmeet · gratuit et sans publicité</span>
         <Link to="/confidentialite">Données personnelles</Link>
+        {canOffer && <button className="link" onClick={() => setInstallAsked(true)}>Installer l'appli</button>}
       </footer>
+      {canOffer && !recovering && <InstallCard asked={installAsked} onClose={() => setInstallAsked(false)} />}
     </HashRouter>
   )
 }

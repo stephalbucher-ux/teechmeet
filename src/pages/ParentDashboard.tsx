@@ -3,6 +3,7 @@ import { api } from '../lib/api'
 import type { Child, ParentSlot } from '../lib/types'
 import { cap, dayKey, fmtDay, fmtTime } from '../lib/dates'
 import { downloadIcs, googleCalendarUrl, type CalEvent } from '../lib/ics'
+import { isIosApp } from '../lib/install'
 
 export default function ParentDashboard({ email }: { email: string }) {
   const [children, setChildren] = useState<Child[] | null>(null)
@@ -83,6 +84,7 @@ export default function ParentDashboard({ email }: { email: string }) {
             <a className="btn ghost" href={googleCalendarUrl(event(mine))} target="_blank" rel="noreferrer">Google Agenda</a>
             <button className="btn ghost danger-text" onClick={() => setConfirmCancel(true)}>Annuler le rendez-vous</button>
           </div>
+          {isIosApp && <p className="muted">Si l’agenda ne s’ouvre pas, touchez la pièce jointe du mail de confirmation.</p>}
         </div>
       )}
 
