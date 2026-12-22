@@ -53,7 +53,7 @@ export default function App() {
         )}
       </main>
       <footer className="footer">
-        <span>✏️ Teachmeet · gratuit et sans publicité</span>
+        <span>✏️ Teachmeet · gratuit et sans publicité · version du {__APP_VERSION__}</span>
         <Link to="/confidentialite">Données personnelles</Link>
       </footer>
     </HashRouter>
