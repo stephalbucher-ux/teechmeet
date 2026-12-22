@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { api } from '../lib/api'
+import PasswordInput from '../components/PasswordInput'
 
 export default function TeacherLogin() {
   const [mode, setMode] = useState<'login' | 'signup' | 'forgot'>('login')
@@ -45,7 +46,7 @@ export default function TeacherLogin() {
           </>
         )}
         <label className="field">Adresse mail<input type="email" required={!api.demo} value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" /></label>
-        {mode !== 'forgot' && <label className="field">Mot de passe<input type="password" required={!api.demo} minLength={api.demo ? 0 : 8} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} /></label>}
+        {mode !== 'forgot' && <PasswordInput label="Mot de passe" required={!api.demo} minLength={api.demo ? 0 : 8} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} />}
         {mode === 'forgot' && <p>Indiquez l’adresse mail de votre compte : vous recevrez un lien pour choisir un nouveau mot de passe.</p>}
         {error && <p className="error">{error}</p>}
         {info && <p className="success">{info}</p>}
